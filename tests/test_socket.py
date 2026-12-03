@@ -122,6 +122,25 @@ def test_escalates_on_abstain_to_model():
     assert req["profile"] == "mid" and req["run"].startswith("srun_")
 
 
+def test_shadow_can_follow_a_specific_winner():
+    sink = Collect()
+    primary = FakeGateway()
+    verifier = FakeGateway()
+    socket = make(sink).member(code(rules)).member(
+        model(primary, prompt=str, result=parse_verdict, profile="mid", id="incumbent")
+    )
+    socket.shadow(
+        model(verifier, prompt=str, result=parse_verdict, profile="verifier", id="judge"),
+        after_members=("incumbent",),
+    )
+    assert socket("Budget rose 3%").reason == "has a number"
+    assert socket("The agency changed course").reason == "model said so"
+    assert len(primary.requests) == len(verifier.requests) == 1
+    assert sink[0]["shadows"] == []
+    assert sink[1]["shadows"][0]["agrees"] is True
+    assert socket.describe()["shadows"][0]["afterMembers"] == ["incumbent"]
+
+
 def test_invariant_failure_is_recorded_and_escalates():
     sink = Collect()
 

@@ -83,6 +83,10 @@ s.shadow(model(gold_gateway, prompt=render, result=Verdict, profile="gold"),
          sample=0.03, budget_usd_daily=0.5)
 ```
 
+Set `after_members=("incumbent",)` on a shadow to sample only calls that
+member answered. This lets an evaluation focus on model decisions without
+repeating the shadow after cache hits or deterministic answers.
+
 **Keep a paid member inside the band.** A member that asks about inputs a
 cheaper member already closes is spending on calls nothing will route to it.
 

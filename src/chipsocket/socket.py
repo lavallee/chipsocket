@@ -76,6 +76,7 @@ class ShadowSpec:
     sample: float
     budget_usd_daily: float | None = None
     noise: bool = False
+    after_members: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,7 +191,7 @@ class Socket:
         return self
 
     def shadow(self, m: Member, *, sample: float = 1.0, budget_usd_daily: float | None = None,
-               noise: bool = False) -> Socket:
+               noise: bool = False, after_members: tuple[str, ...] | None = None) -> Socket:
         """Run ``m`` on a sampled fraction of calls; record, never answer.
 
         ``budget_usd_daily`` caps what the shadow may spend per UTC day; past
@@ -198,11 +199,15 @@ class Socket:
         ``noise`` also re-runs the member that answered, on the same sample, and
         records whether it agreed with itself — the floor any shadow
         disagreement must clear before it means anything.
+        ``after_members`` limits sampling to answers from those member IDs.
         """
         if not 0.0 <= sample <= 1.0:
             raise ValueError("sample must be in [0, 1]")
         self._check_new(m)
-        self.shadows.append(ShadowSpec(member=m, sample=sample, budget_usd_daily=budget_usd_daily, noise=noise))
+        self.shadows.append(ShadowSpec(
+            member=m, sample=sample, budget_usd_daily=budget_usd_daily,
+            noise=noise, after_members=after_members,
+        ))
         return self
 
     def canary(self, m: Member, *, fraction: float) -> Socket:
@@ -238,7 +243,9 @@ class Socket:
             "contract": self.contract_digest,
             "members": [m.ref for m in self.members],
             "shadows": [{"member": s.member.ref, "sample": s.sample, "budgetUsdDaily": s.budget_usd_daily,
-                         "noise": s.noise} for s in self.shadows],
+                         "noise": s.noise,
+                         **({"afterMembers": list(s.after_members)} if s.after_members is not None else {})}
+                        for s in self.shadows],
             "canary": ({"member": self.canary_spec.member.ref, "fraction": self.canary_spec.fraction}
                        if self.canary_spec else None),
         }
@@ -345,6 +352,8 @@ class Socket:
         shadows: list[dict[str, Any]] = []
         noise: dict[str, Any] | None = None
         for spec in self.shadows:
+            if spec.after_members is not None and answered.member.id not in spec.after_members:
+                continue
             if self.rng.random() >= spec.sample:
                 continue
             if spec.budget_usd_daily is not None and self._spent_today(spec.member.id) >= spec.budget_usd_daily:
