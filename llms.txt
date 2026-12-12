@@ -1,0 +1,40 @@
+# chipsocket
+
+> One contract, several live implementations: the socket runner for chip (`chipspec`), and its minimal second host. Seat deterministic code, model tiers, and shadow baselines behind a typed Python function contract, emit one receipt per call, and measure where the code-vs-model boundary belongs.
+
+## Install
+
+- From source (PyPI publication pending): `pip install git+https://github.com/lavallee/chip git+https://github.com/lavallee/chipsocket`
+- Optional gateway extras: `chipsocket[somm]` (somm gateway + meter), `chipsocket[typesafe]` (TypeSafe Jev gateway)
+- Requires Python 3.12+. Runtime dependency: `chipspec>=0.3` only.
+
+## Quickstart (offline)
+
+```bash
+python examples/claim_admissibility.py
+chipsocket report /tmp/claims-receipts.jsonl
+```
+
+## Core Python API (`from chipsocket import ...`)
+
+- `@contract(input=..., output=..., invariants=..., sink=..., harvest=...)` / `Socket` — wrap a typed decision function
+- Members: `code`, `model`, `baseline`, `recorded`, `banded`, `cut_member`
+- Outcomes: `Abstain`, `Answer`, `MemberFailure`, `SchemaFailure`, `TransportFailure`
+- Sinks: `JsonlSink`, `DailyJsonlSink`, `load_receipts`, `iter_receipts`
+- Analytics & learning: `summarize`, `score`, `band`, `by_band`, `cuts`
+- Gateways: `chipsocket.somm.SommGateway`, `chipsocket.typesafe`
+
+## Core CLI Commands (always emits JSON; exit 0/1/2)
+
+- `chipsocket --version` — print installed version
+- `chipsocket report <receipts>` — live placement measures per socket
+- `chipsocket score <receipts> --truth F --key P [--positive J]` — score every member vs labelled truth
+- `chipsocket band <receipts> --truth F --key P --member M` — truth by score bucket where `M` abstained
+- `chipsocket cuts <receipts> --truth F --key P --scorer M` — learn cut points meeting precision bar
+
+## Docs & Examples
+
+- Design spec: https://github.com/lavallee/chip/blob/main/docs/socket.md
+- Code-vs-model ladder: https://github.com/lavallee/chip/blob/main/docs/skill-to-chip.md
+- Agent guidance: `AGENTS.md`
+- Offline runnable example: `examples/claim_admissibility.py`

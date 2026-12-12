@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 license = { text = "MIT" }
 readme = "README.md"
 authors = [{ name = "Marc Lavallee" }]
+keywords = ["ai-agents", "llm", "routing", "shadow-testing", "observability", "cli"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "License :: OSI Approved :: MIT License",
@@ -34,6 +35,8 @@ dev = [
 [project.urls]
 Homepage = "https://github.com/lavallee/chipsocket"
 Repository = "https://github.com/lavallee/chipsocket"
+Issues = "https://github.com/lavallee/chipsocket/issues"
+Changelog = "https://github.com/lavallee/chipsocket/blob/main/CHANGELOG.md"
 
 [build-system]
 requires = ["hatchling"]
