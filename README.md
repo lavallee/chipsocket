@@ -28,6 +28,26 @@ pip install "chipsocket[typesafe]"  # + TypeSafe Jev as a gateway
 
 Requires Python 3.12+.
 
+## Quickstart (offline)
+
+Run the bundled claim-admissibility example (no API keys or network required)
+and inspect the resulting receipt stream:
+
+```bash
+python examples/claim_admissibility.py
+chipsocket report /tmp/claims-receipts.jsonl
+```
+
+## Non-goals
+
+- **Not an LLM gateway or provider SDK.** `chipsocket` routes across members
+  and emits receipts; provider calls and metering belong to a gateway adapter
+  such as [somm](https://github.com/lavallee/somm) (`chipsocket[somm]`).
+- **Not a workflow engine or multi-agent orchestrator.** A socket wraps a
+  single typed decision boundary inside an existing Python program.
+- **Not a full chip host.** It implements the socket runner and receipt
+  analytics without a standing scheduler, binding daemon, or authority server.
+
 ## Two-minute version
 
 You have a function that decides something, and somewhere in it a model gets
@@ -172,6 +192,7 @@ is a JSON object `{key: value}` or JSONL `{"key": …, "truth": …}` lines.
 | `src/chipsocket/typesafe.py` | The TypeSafe Jev gateway |
 | `examples/claim_admissibility.py` | The first socket, runnable offline |
 | `AGENTS.md` | What a coding agent should know before reaching for this |
+| `llms.txt` | Concise machine-readable overview for coding agents |
 
 ## Status
 

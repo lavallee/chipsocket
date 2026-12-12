@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from chipsocket import learn, report
+from chipsocket import __version__, learn, report
 from chipsocket.sinks import load_receipts
 
 
@@ -101,6 +101,7 @@ def cmd_cuts(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="chipsocket", description="Receipts in, placement measures out.")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add(name: str, help_: str, func, labelled: bool = False) -> argparse.ArgumentParser:
