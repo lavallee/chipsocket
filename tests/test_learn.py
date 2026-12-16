@@ -166,3 +166,51 @@ def test_thin_buckets_are_pooled_not_skipped_over():
     # [0.0,0.1) alone passes (20/20); the pool [0.1,0.3) is 20 negative of 24 = 83% and fails.
     assert c.lo == 0.1 and c.below["n"] == 20 and c.below["accuracy"] == 1.0
     assert c.hi is None and c.above == {}
+
+
+def test_cuts_validates_bounds_and_skips_non_finite_scores():
+    for kwargs in (
+        {"min_bucket": 0},
+        {"min_bucket": -3},
+        {"min_n": -1},
+        {"width": 0},
+        {"width": -0.05},
+        {"width": float("inf")},
+        {"width": float("nan")},
+        {"precision": float("nan")},
+    ):
+        with pytest.raises(ValueError):
+            cuts([], {}, key=lambda r: "", scorer="lex", **kwargs)
+
+    rows = [
+        {"input": {"k": "nan"}, "attempts": [{"member": "code:s@sha256:0", "outcome": "abstained", "score": float("nan")}], "shadows": []},
+        {"input": {"k": "inf"}, "attempts": [{"member": "code:s@sha256:0", "outcome": "abstained", "score": float("inf")}], "shadows": []},
+        {"input": {"k": "ninf"}, "attempts": [{"member": "code:s@sha256:0", "outcome": "abstained", "score": float("-inf")}], "shadows": []},
+    ]
+    truth = {"nan": False, "inf": True, "ninf": False}
+    for i in range(15):
+        rows.append({"input": {"k": f"lo{i}"}, "attempts": [{"member": "code:s@sha256:0", "outcome": "abstained", "score": 0.05}], "shadows": []})
+        truth[f"lo{i}"] = False
+    for i in range(15):
+        rows.append({"input": {"k": f"hi{i}"}, "attempts": [{"member": "code:s@sha256:0", "outcome": "abstained", "score": 0.95}], "shadows": []})
+        truth[f"hi{i}"] = True
+
+    c = cuts(rows, truth, key=lambda r: r["input"]["k"], scorer="s", width=0.1, min_n=10, min_bucket=10)
+    assert c.labelled == 33
+    assert c.scored == 30
+    assert c.lo == 0.1 and c.hi == 0.9
+
+    m = cut_member(lambda x: x["s"], c, negative=False, positive=True)
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        out = m.call({"s": bad}, {})
+        assert isinstance(out, Abstain) and out.reason == "unscored"
+
+    for bad_cuts in (
+        Cuts(scorer="s", lo=0.1, hi=0.9, precision=0.95, width=0.0, min_n=10, labelled=0, scored=0),
+        Cuts(scorer="s", lo=0.1, hi=0.9, precision=0.95, width=float("inf"), min_n=10, labelled=0, scored=0),
+        Cuts(scorer="s", lo=0.1, hi=0.9, precision=0.95, width=0.1, min_n=-1, labelled=0, scored=0),
+        Cuts(scorer="s", lo=float("nan"), hi=0.9, precision=0.95, width=0.1, min_n=10, labelled=0, scored=0),
+        Cuts(scorer="s", lo=0.9, hi=0.1, precision=0.95, width=0.1, min_n=10, labelled=0, scored=0),
+    ):
+        with pytest.raises(ValueError):
+            cut_member(lambda x: x["s"], bad_cuts, negative=False, positive=True)

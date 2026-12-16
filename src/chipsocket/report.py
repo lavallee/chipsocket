@@ -227,8 +227,11 @@ def score(
     for r, expected in labelled(receipts, truth, key):
         n_labelled += 1
         for mid, (outcome, value, _score) in member_values(r).items():
-            m = per.setdefault(mid, dict.fromkeys(("saw", "answered", "correct", "abstained", "failed",
+            m = per.setdefault(mid, dict.fromkeys(("saw", "answered", "correct", "abstained", "failed", "skipped",
                                                    "tp", "fp", "fn", "tn"), 0))
+            if outcome == "skipped":
+                m["skipped"] += 1
+                continue
             m["saw"] += 1
             if outcome == "value":
                 m["answered"] += 1
@@ -246,7 +249,8 @@ def score(
         rc = _ratio(m["tp"], m["tp"] + m["fn"])
         f1 = round(2 * p * rc / (p + rc), 4) if p and rc else None
         out["members"][mid] = {
-            "saw": m["saw"], "answered": m["answered"], "abstained": m["abstained"], "failed": m["failed"],
+            "saw": m["saw"], "answered": m["answered"], "abstained": m["abstained"],
+            "failed": m["failed"], "skipped": m["skipped"],
             "coverage": _ratio(m["answered"], m["saw"]),
             "accuracy": _ratio(m["correct"], m["answered"]),
             "precision": p, "recall": rc, "f1": f1,
@@ -256,7 +260,14 @@ def score(
 
 
 def bucket(sc: float, width: float) -> float:
-    return round(math.floor(sc / width + 1e-9) * width, 6)
+    if not math.isfinite(width) or width <= 0:
+        raise ValueError("width must be positive and finite")
+    if not math.isfinite(sc):
+        raise ValueError("score must be finite")
+    ratio = sc / width
+    if not math.isfinite(ratio):
+        raise ValueError("score / width must be finite")
+    return round(math.floor(ratio + 1e-9) * width, 6)
 
 
 def by_band(
@@ -278,6 +289,8 @@ def by_band(
     A bucket where a constant beats the model is a bucket the model should not
     be asked about; that is the placement decision, read off labels.
     """
+    if not math.isfinite(width) or width <= 0:
+        raise ValueError("width must be positive and finite")
     eq = compare or _equal
     consts = {name: jsonable(c) for name, c in (constants or {}).items()}
     acc: dict[float, dict[str, list[int]]] = defaultdict(lambda: defaultdict(lambda: [0, 0]))
@@ -285,7 +298,10 @@ def by_band(
         vals = member_values(r)
         if scorer not in vals or vals[scorer][2] is None:
             continue
-        lo = bucket(vals[scorer][2], width)  # type: ignore[arg-type]
+        sc = float(vals[scorer][2])  # type: ignore[arg-type]
+        if not math.isfinite(sc):
+            continue
+        lo = bucket(sc, width)
         for name, c in consts.items():
             cell = acc[lo][name]
             cell[1] += 1
@@ -322,12 +338,14 @@ def band(
     contributes nothing here. :func:`chipsocket.learn.cuts` turns this into a
     pair of cut points with the evidence attached.
     """
+    if not math.isfinite(width) or width <= 0:
+        raise ValueError("width must be positive and finite")
     eq = compare or _equal
     buckets: dict[float, list[int]] = defaultdict(lambda: [0, 0])
     pos = jsonable(positive)
     for r, expected in labelled(receipts, truth, key):
         for mid, (outcome, _value, sc) in member_values(r).items():
-            if mid == member and outcome == "abstained" and sc is not None:
+            if mid == member and outcome == "abstained" and sc is not None and math.isfinite(sc):
                 b = buckets[bucket(sc, width)]
                 b[0] += 1
                 b[1] += 1 if eq(expected, pos) else 0

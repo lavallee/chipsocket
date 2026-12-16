@@ -53,6 +53,9 @@ def test_gateway_returns_record_shaped_answers_and_real_cost():
     assert out.data["roundup"] == {"type": "noul", "noul": 0.05}
     assert out.cost_usd == pytest.approx(500 / 1e6 * 0.042)
     assert out.tuple_key == "typesafe/jev-1.13.0" and out.model == "jev-1.13.0"
+    assert out.provider == "typesafe"
+    assert out.tokens_in == 500
+    assert out.cost_basis == "estimated"
     assert c.calls[0][0] == {"a": "x", "b": "y"} and c.calls[0][1] == ["roundup", "same_event"]
 
 
@@ -74,6 +77,10 @@ def test_gateway_as_a_scored_member_that_abstains_when_flat():
          .member(model(confident, prompt=render, result=parse, profile="jev")))
     assert s({"a": "x", "b": "y"}) is True
     assert receipts[0]["attempts"][0]["score"] == 0.9
+    meta = receipts[0]["attempts"][0]["meta"]
+    assert meta["provider"] == "typesafe"
+    assert meta["tokens_in"] == 500
+    assert meta["cost_basis"] == "estimated"
     s2 = Socket("s2", output=bool, sink=receipts.append).member(model(flat, prompt=render, result=parse, profile="jev"))
     with pytest.raises(SocketExhausted):
         s2({"a": "x", "b": "y"})
@@ -97,6 +104,16 @@ def test_errors_are_typed_and_key_lookup(tmp_path, monkeypatch):
     assert load_key(tmp_path / "missing.env") is None
     (tmp_path / ".env").write_text("OTHER=1\nTYPESAFE_API_KEY='abc'\n")
     assert load_key(tmp_path / ".env") == "abc"
+    (tmp_path / "export.env").write_text(
+        "# TYPESAFE_API_KEY=commented-out\n"
+        "export TYPESAFE_API_KEY=\"dummy-typesafe-key\" # inline comment\n"
+    )
+    assert load_key(tmp_path / "export.env") == "dummy-typesafe-key"
+    (tmp_path / "unquoted.env").write_text(
+        "# leading comment\n"
+        "export   TYPESAFE_API_KEY=dummy-typesafe-key # trailing comment\n"
+    )
+    assert load_key(tmp_path / "unquoted.env") == "dummy-typesafe-key"
     with pytest.raises(ValueError):
         TypeSafeGateway({})
     assert answers_to_dict(SimpleNamespace(answers={"x": object()}))["x"]["type"] == "object"
