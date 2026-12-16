@@ -62,7 +62,7 @@ without the `Cuts` record beside them.
 ## Commands
 
 ```
-uv run pytest -q                      # 50 tests, no network, somm/typesafe stubbed
+uv run pytest -q                      # offline test suite, no network, somm/typesafe stubbed
 uv run ruff check src tests examples
 uv run mypy src
 uv run python examples/claim_admissibility.py && uv run chipsocket report /tmp/claims-receipts.jsonl
