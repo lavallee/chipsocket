@@ -46,9 +46,25 @@ def load_key(env_file: str | Path | None = None) -> str | None:
         return key
     if env_file and Path(env_file).exists():
         for line in Path(env_file).read_text(encoding="utf-8").splitlines():
-            k, _, v = line.strip().partition("=")
-            if k.strip() == "TYPESAFE_API_KEY" and v.strip():
-                return v.strip().strip("'\"")
+            raw = line.strip()
+            if not raw or raw.startswith("#"):
+                continue
+            if raw.startswith("export") and len(raw) > 6 and raw[6].isspace():
+                raw = raw[6:].lstrip()
+            k, sep, v = raw.partition("=")
+            if not sep or k.strip() != "TYPESAFE_API_KEY":
+                continue
+            v = v.strip()
+            if not v:
+                continue
+            if v[0] in ("'", '"'):
+                q = v[0]
+                end = v.find(q, 1)
+                val = v[1:end] if end != -1 else v[1:]
+            else:
+                val = v.split("#", 1)[0].strip()
+            if val:
+                return val
     return None
 
 
@@ -136,4 +152,7 @@ class TypeSafeGateway:
             cost_usd=tokens_in / 1_000_000 * self.price,
             tuple_key=f"typesafe/{served}",
             model=served,
+            provider="typesafe",
+            tokens_in=tokens_in,
+            cost_basis="estimated",
         )

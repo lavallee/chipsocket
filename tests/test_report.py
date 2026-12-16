@@ -124,3 +124,59 @@ def test_by_band_compares_members_with_constants():
     assert low["accuracy"]["always-no"] == {"n": 2, "accuracy": 1.0}
     assert low["accuracy"]["mid"] == {"n": 2, "accuracy": 0.5}      # said yes, no -> one right
     assert high["accuracy"]["always-yes"]["accuracy"] == 1.0 and high["accuracy"]["mid"]["accuracy"] == 1.0
+
+
+def test_score_counts_budget_skipped_shadows_separately():
+    receipts = []
+    # Each shadow call costs 0.01; budget_usd_daily=0.02 lets 2 run and skips 3.
+    gold = Gateway(["yes", "no"])
+    s = (Socket("s", output=V, sink=receipts.append, rng=random.Random(0))
+         .member(code(lambda x: V("yes"), id="always-yes"))
+         .shadow(model(gold, prompt=str, result=parse, profile="gold"), sample=1.0, budget_usd_daily=0.02))
+    inputs = [{"id": f"k{i}"} for i in range(5)]
+    for x in inputs:
+        s(x)
+    truth = {"k0": V("yes"), "k1": V("no"), "k2": V("yes"), "k3": V("yes"), "k4": V("no")}
+    from chipsocket import score
+    sc = score(receipts, truth, key=lambda r: r["input"]["id"], positive=V("yes"))
+    assert sc["labelled"] == 5
+    g = sc["members"]["gold"]
+    assert g["saw"] == 2
+    assert g["answered"] == 2
+    assert g["failed"] == 0
+    assert g["skipped"] == 3
+    assert g["coverage"] == 1.0
+    assert g["accuracy"] == 1.0
+
+
+def test_bucket_and_band_guard_non_finite_scores_and_invalid_width():
+    from chipsocket import band, by_band
+    from chipsocket.report import bucket
+
+    for bad_width in (0, -0.1, float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError):
+            bucket(0.5, bad_width)
+        with pytest.raises(ValueError):
+            band([], {}, key=lambda r: "", member="pre", width=bad_width)
+        with pytest.raises(ValueError):
+            by_band([], {}, key=lambda r: "", scorer="pre", width=bad_width)
+
+    for bad_score in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError):
+            bucket(bad_score, 0.1)
+
+    receipts = [
+        {"input": {"id": "a"}, "attempts": [{"member": "code:pre@sha256:0", "outcome": "abstained", "score": 0.2},
+                                            {"member": "model:mid@sha256:0", "outcome": "value", "value": "yes"}], "shadows": []},
+        {"input": {"id": "b"}, "attempts": [{"member": "code:pre@sha256:0", "outcome": "abstained", "score": float("nan")},
+                                            {"member": "model:mid@sha256:0", "outcome": "value", "value": "yes"}], "shadows": []},
+        {"input": {"id": "c"}, "attempts": [{"member": "code:pre@sha256:0", "outcome": "abstained", "score": float("inf")},
+                                            {"member": "model:mid@sha256:0", "outcome": "value", "value": "no"}], "shadows": []},
+        {"input": {"id": "d"}, "attempts": [{"member": "code:pre@sha256:0", "outcome": "abstained", "score": float("-inf")},
+                                            {"member": "model:mid@sha256:0", "outcome": "value", "value": "no"}], "shadows": []},
+    ]
+    truth = {"a": "yes", "b": "yes", "c": "no", "d": "no"}
+    b = band(receipts, truth, key=lambda r: r["input"]["id"], member="pre", width=0.1, positive="yes")
+    assert b == [{"lo": 0.2, "hi": 0.3, "n": 1, "positiveRate": 1.0}]
+    bb = by_band(receipts, truth, key=lambda r: r["input"]["id"], scorer="pre", width=0.1, constants={"no": "no"})
+    assert len(bb) == 1 and bb[0]["lo"] == 0.2 and bb[0]["n"] == 1

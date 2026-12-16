@@ -20,6 +20,7 @@ shadow first; promote it when a second day's receipts agree.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
@@ -110,10 +111,14 @@ def cuts(
     If the two bands would overlap, both are dropped: a score that meets the
     bar from both ends does not separate anything.
     """
-    if not 0 < precision <= 1:
+    if not math.isfinite(precision) or not 0 < precision <= 1:
         raise ValueError("precision must be in (0, 1]")
-    if width <= 0:
-        raise ValueError("width must be positive")
+    if not math.isfinite(width) or width <= 0:
+        raise ValueError("width must be positive and finite")
+    if min_n < 0:
+        raise ValueError("min_n must be non-negative")
+    if min_bucket < 1:
+        raise ValueError("min_bucket must be at least 1")
     eq = compare or _equal
     pos = jsonable(positive)
     rows: list[tuple[str, float, bool]] = []
@@ -122,7 +127,9 @@ def cuts(
         n_labelled += 1
         vals = member_values(r)
         if scorer in vals and vals[scorer][2] is not None:
-            rows.append((key(r), float(vals[scorer][2]), bool(eq(expected, pos))))  # type: ignore[arg-type]
+            sc = float(vals[scorer][2])  # type: ignore[arg-type]
+            if math.isfinite(sc):
+                rows.append((key(r), sc, bool(eq(expected, pos))))
     evidence = sha(scorer, *(f"{k}\t{s!r}\t{int(p)}" for k, s, p in sorted(rows)))
     base = Cuts(scorer=scorer, lo=None, hi=None, precision=precision, width=width, min_n=min_n,
                 labelled=n_labelled, scored=len(rows), evidence=evidence)
@@ -199,12 +206,22 @@ def cut_member(
     receipts, and ``chipsocket report`` can compare them. An unscored input
     abstains with reason ``unscored``.
     """
+    if not math.isfinite(cuts.width) or cuts.width <= 0:
+        raise ValueError("cuts.width must be positive and finite")
+    if cuts.min_n < 0:
+        raise ValueError("cuts.min_n must be non-negative")
     lo, hi = cuts.lo, cuts.hi
+    if lo is not None and not math.isfinite(lo):
+        raise ValueError("cuts.lo must be finite")
+    if hi is not None and not math.isfinite(hi):
+        raise ValueError("cuts.hi must be finite")
+    if lo is not None and hi is not None and lo > hi:
+        raise ValueError("cuts.lo must not exceed cuts.hi")
     digest = sha("cuts", cuts.evidence, repr(lo), repr(hi), repr(jsonable(negative)), repr(jsonable(positive)))
 
     def call(x: Any, _ctx: dict[str, Any]) -> Answer | Abstain:
         s = score(x)
-        if s is None:
+        if s is None or not math.isfinite(s):
             return Abstain("unscored")
         if lo is not None and s < lo:
             return Answer(value=negative, score=s)
