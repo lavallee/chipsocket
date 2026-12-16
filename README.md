@@ -1,15 +1,30 @@
 # chipsocket
 
-**One contract, several live implementations.** The socket runner for
-[chip](https://github.com/lavallee/chip), and chip's minimal second host.
+**Stop guessing where deterministic code ends and the LLM begins.** The socket
+runner for [chip](https://github.com/lavallee/chip), and chip's minimal second host.
 
-A socket is a typed function contract with a portfolio of members seated
-behind it: deterministic code, a model at some tier, a model at a higher tier,
-a raw-model baseline. A strategy picks among them per call. Every call writes
-a receipt saying which member answered, why, and what any shadow said. Over
-enough calls the receipts are the evidence for where the code-vs-model
-boundary belongs, and they are produced on production traffic without leaving
-the program the call lives in.
+[![Docs & Interactive Explorer](https://img.shields.io/badge/docs-lavallee.github.io%2Fchip-0f2a4a.svg)](https://lavallee.github.io/chip/#socket)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
+
+A socket is a typed Python function contract with several live implementations
+seated behind it: deterministic code, a model at some tier, a model at a higher
+tier, or a recorded incumbent. A strategy picks among them per call. Every call
+writes a receipt saying which member answered, why earlier ones did not, and
+what any shadow (plus a noise-floor re-run) said. Over enough calls the receipts
+are the evidence for where the code-vs-model boundary belongs—and
+`chipsocket cuts` learns the exact score cutoffs from labelled receipts without
+leaving the program the call lives in.
+
+## Five places a socket pays off
+
+See the [interactive use-case explorer](https://lavallee.github.io/chip/#use-cases)
+and [side-by-side comparison vs. routers & DSPy](https://lavallee.github.io/chip/vs-routers.html).
+
+- **Same-event headline dedup *(production, ~18k calls/day)*:** `chipsocket cuts` learned lexical score cuts `0.15` and `0.75` on a 7B local judge; code now closes **49%** of traffic at 96.8% / 99.2% accuracy (beating the model's 90.6% / 98.8%).
+- **Support ticket triage *(run `examples/support_triage.py`)*:** Rules close obvious P1 outages and billing lookups in `<2ms` at `$0`; ambiguous tickets abstain with a score to a mid-tier model while a 3% gold shadow + noise floor watches for drift.
+- **Zero-risk Phase 0 migration (`recorded()`):** Seat an incumbent LLM's existing decision at `$0` extra cost; shadow it with free rules and a `banded()` cheaper model until receipts prove the safe cutoffs.
+- **Claim admissibility *(run `examples/claim_admissibility.py`)*:** Concrete entity/number rules close clear cases; ambiguous claims escalate to a model with a short-reason invariant and weighted harvest for evals.
+- **Graduating to a `chip`:** Stateless per-call decisions stay a `chipsocket`. Standing feed watchers or PR risk gates that own a cursor and authority ceiling graduate to a [`chip`](https://lavallee.github.io/chip/#chip).
 
 The design is
 [`chip/docs/socket.md`](https://github.com/lavallee/chip/blob/main/docs/socket.md);
@@ -30,10 +45,16 @@ Requires Python 3.12+.
 
 ## Quickstart (offline)
 
-Run the bundled claim-admissibility example (no API keys or network required)
-and inspect the resulting receipt stream:
+Run either bundled offline example (no API keys or network required) and inspect
+the resulting receipt stream and learned cutoffs:
 
 ```bash
+python examples/support_triage.py
+chipsocket report /tmp/support-receipts.jsonl
+chipsocket cuts /tmp/support-receipts.jsonl --truth /tmp/support-labels.json \
+  --key input.id --scorer is_urgent --positive true --min-n 20 --min-bucket 5
+
+# Or the claim-admissibility example:
 python examples/claim_admissibility.py
 chipsocket report /tmp/claims-receipts.jsonl
 ```
