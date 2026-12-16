@@ -175,3 +175,30 @@ def test_iter_receipts_malformed_jsonl_reports_path_and_lineno(tmp_path):
         list(iter_receipts(p))
     assert f"{p}:3" in str(exc_info.value)
     assert isinstance(exc_info.value.__cause__, json.JSONDecodeError)
+
+
+def test_daily_rotate_survives_truncated_gzip_without_leaking_tmp(tmp_path):
+    """Truncated .jsonl.gz raises EOFError; rotation must clean up .tmp and not wedge writes."""
+    import gzip
+
+    day = [1_700_000_000.0]  # 2023-11-14
+    sink = DailyJsonlSink(tmp_path, "receipts", clock=lambda: day[0])
+    sink({"n": 1})
+    # Write a valid gzip stream, then truncate it so reading raises EOFError.
+    gz = tmp_path / "receipts-2023-11-14.jsonl.gz"
+    raw_gz = gzip.compress(b'{"n": 0}\n')
+    gz.write_bytes(raw_gz[:-6])
+
+    day[0] += 86400  # 2023-11-15
+    sink({"n": 2})  # must not crash or wedge
+    assert (tmp_path / "receipts-2023-11-15.jsonl").exists()
+    assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_recursive_glob_deduplicates_overlapping_matches(tmp_path):
+    sub = tmp_path / "a" / "b"
+    sub.mkdir(parents=True)
+    f = sub / "receipts-2026-01-01.jsonl"
+    f.write_text('{"n": 1}\n', encoding="utf-8")
+    loaded = load_receipts(str(tmp_path / "**" / "**" / "*.jsonl"))
+    assert loaded == [{"n": 1}]

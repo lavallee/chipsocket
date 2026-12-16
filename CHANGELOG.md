@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
+### Added
+- **CLI usability:** Added `--socket <id>` filtering across `report`, `score`, `band`, `by-band`, and `cuts`, and added the `chipsocket by-band` subcommand exposing `report.by_band()` via CLI.
+- **DevEx & versioning:** Added `--version` flag, offline quickstart, non-goals, `llms.txt`, and `__version__` metadata parity tests.
+
+### Fixed
+- **Sink & runner thread-safety:** Added `threading.Lock` to `JsonlSink`, `DailyJsonlSink`, and `Socket`; made `DailyJsonlSink.rotate()` atomic and non-destructive when `.jsonl.gz` already exists (surviving truncated/corrupt `.gz` `EOFError`/`zlib.error` without leaking `.tmp` files or wedging writes); fixed multi-segment & recursive globs (with deduplication) in `_files()`; added `<path>:<line>` context to `iter_receipts()` JSON parse errors; validated `budget_usd_daily` (`>= 0`, finite, non-`bool`).
+- **Analytics, learner & TypeSafe metering parity:** Counted budget-skipped shadows (`outcome == "skipped"`) separately in `report.score()` instead of inflating `saw`/`failed`; guarded `bucket()`, `band()`, `by_band()`, `cuts()`, and `cut_member()` against `NaN`/`Inf` scores and invalid bounds; populated `provider="typesafe"`, `tokens_in`, and `cost_basis="estimated"` in `TypeSafeGateway` and added `export`/comment parsing to `typesafe.load_key()`.
+- **CLI & example hardening:** Made `key_path()` handle missing keys/`None` intermediates cleanly, tightened `load_truth()` JSON-vs-JSONL detection, and made `examples/claim_admissibility.py` idempotent on re-run.
+
 ## [0.2.2] - 2026-10-12
 
 ### Fixed

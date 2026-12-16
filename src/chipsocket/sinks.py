@@ -15,6 +15,7 @@ import shutil
 import tempfile
 import threading
 import time
+import zlib
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -98,7 +99,9 @@ class DailyJsonlSink:
                 tmp_path = None
                 f.unlink()
                 done.append(gz)
-            except OSError:
+            except (OSError, EOFError, zlib.error):
+                pass
+            finally:
                 if tmp_path is not None:
                     tmp_path.unlink(missing_ok=True)
         return done
@@ -127,8 +130,8 @@ def _files(path: str | Path) -> list[Path]:
         return [p]
     if p.is_dir():
         return sorted(list(p.glob("*.jsonl")) + list(p.glob("*.jsonl.gz")), key=lambda f: f.name)
-    # A glob (including multi-segment or recursive patterns).
-    return sorted(Path(m) for m in glob.glob(str(path), recursive=True) if Path(m).is_file())
+    # A glob (including multi-segment or recursive patterns), deduplicated.
+    return sorted({Path(m) for m in glob.glob(str(path), recursive=True) if Path(m).is_file()})
 
 
 def iter_receipts(path: str | Path) -> Iterator[dict[str, Any]]:
