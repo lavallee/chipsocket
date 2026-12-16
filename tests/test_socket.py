@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import random
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import pytest
@@ -388,3 +390,52 @@ def test_serve_writes_no_shadows(tmp_path):
     s = make(sink).member(code(rules)).shadow(model(gold, prompt=str, result=parse_verdict, profile="gold"), sample=1.0)
     assert s.serve("3 things") is not None
     assert sink[0]["shadows"] == [] and gold.requests == []
+
+
+@pytest.mark.parametrize(
+    "bad_budget",
+    [-1, -0.01, float("nan"), float("inf"), float("-inf"), True, False],
+)
+def test_shadow_rejects_invalid_budget_usd_daily(bad_budget):
+    s = make(Collect()).member(code(rules))
+    with pytest.raises(ValueError, match="budget_usd_daily"):
+        s.shadow(
+            model(FakeGateway(), prompt=str, result=parse_verdict, profile="gold"),
+            sample=1.0,
+            budget_usd_daily=bad_budget,
+        )
+
+
+def test_socket_concurrent_runs_thread_safe(tmp_path):
+    from chipsocket import JsonlSink, load_receipts
+
+    sink_path = tmp_path / "receipts.jsonl"
+    gold = FakeGateway(cost=0.01)
+    s = (
+        make(JsonlSink(sink_path))
+        .member(code(rules))
+        .canary(code(lambda _c: Verdict("dropped", "canary"), id="cand"), fraction=0.25)
+        .shadow(
+            model(gold, prompt=str, result=parse_verdict, profile="gold"),
+            sample=0.5,
+            budget_usd_daily=10.0,
+        )
+    )
+    barrier = threading.Barrier(8)
+
+    def worker(_tid: int) -> None:
+        barrier.wait()
+        for _ in range(50):
+            s("1 thing")
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = [pool.submit(worker, tid) for tid in range(8)]
+        for fut in futures:
+            fut.result()
+
+    receipts = load_receipts(sink_path)
+    assert len(receipts) == 400
+    recorded_shadow_cost = sum(
+        sh["costUsd"] for r in receipts for sh in r["shadows"] if sh["outcome"] == "value"
+    )
+    assert s._spent_today("gold") == pytest.approx(recorded_shadow_cost)

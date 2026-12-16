@@ -11,7 +11,9 @@ that wants sockets embeds this behind its own envelope.
 
 from __future__ import annotations
 
+import math
 import random
+import threading
 import time
 import uuid
 from collections.abc import Callable, Iterable
@@ -180,6 +182,7 @@ class Socket:
         self.shadows: list[ShadowSpec] = []
         self.canary_spec: CanarySpec | None = None
         self._spent: dict[str, tuple[str, float]] = {}
+        self._lock = threading.Lock()
 
     # -- composition ----------------------------------------------------------
 
@@ -201,6 +204,13 @@ class Socket:
         """
         if not 0.0 <= sample <= 1.0:
             raise ValueError("sample must be in [0, 1]")
+        if budget_usd_daily is not None and (
+            isinstance(budget_usd_daily, bool)
+            or not isinstance(budget_usd_daily, (int, float))
+            or not math.isfinite(budget_usd_daily)
+            or budget_usd_daily < 0.0
+        ):
+            raise ValueError("budget_usd_daily must be a finite non-negative number")
         self._check_new(m)
         self.shadows.append(ShadowSpec(member=m, sample=sample, budget_usd_daily=budget_usd_daily, noise=noise))
         return self
@@ -254,9 +264,12 @@ class Socket:
             raise ValueError(f"socket {self.id!r} has no members")
         chain = list(self.members)
         strategy, is_canary = "first-success", False
-        if self.canary_spec is not None and self.rng.random() < self.canary_spec.fraction:
-            chain = [self.canary_spec.member, *chain]
-            strategy, is_canary = "canary", True
+        if self.canary_spec is not None:
+            with self._lock:
+                use_canary = self.rng.random() < self.canary_spec.fraction
+            if use_canary:
+                chain = [self.canary_spec.member, *chain]
+                strategy, is_canary = "canary", True
         return self._execute(x, chain, strategy, is_canary, with_shadows=True)
 
     def serve(self, x: Any) -> Answer | None:
@@ -345,9 +358,16 @@ class Socket:
         shadows: list[dict[str, Any]] = []
         noise: dict[str, Any] | None = None
         for spec in self.shadows:
-            if self.rng.random() >= spec.sample:
+            with self._lock:
+                sampled = self.rng.random() < spec.sample
+                over_budget = (
+                    sampled
+                    and spec.budget_usd_daily is not None
+                    and self._spent_today_locked(spec.member.id) >= spec.budget_usd_daily
+                )
+            if not sampled:
                 continue
-            if spec.budget_usd_daily is not None and self._spent_today(spec.member.id) >= spec.budget_usd_daily:
+            if over_budget:
                 shadows.append({"member": spec.member.ref, "trigger": "budget", "outcome": "skipped", "costUsd": 0.0})
                 continue
             shadow_ctx = {**ctx, "role": "shadow", "source_call_id": answered.meta.get("call_id")}
@@ -374,14 +394,19 @@ class Socket:
     def _today(self) -> str:
         return datetime.fromtimestamp(self.clock(), tz=UTC).strftime("%Y-%m-%d")
 
-    def _spent_today(self, member_id: str) -> float:
+    def _spent_today_locked(self, member_id: str) -> float:
         day, spent = self._spent.get(member_id, (None, 0.0))
         return spent if day == self._today() else 0.0
 
+    def _spent_today(self, member_id: str) -> float:
+        with self._lock:
+            return self._spent_today_locked(member_id)
+
     def _spend(self, member_id: str, usd: float) -> None:
-        today = self._today()
-        day, spent = self._spent.get(member_id, (today, 0.0))
-        self._spent[member_id] = (today, (spent if day == today else 0.0) + usd)
+        with self._lock:
+            today = self._today()
+            day, spent = self._spent.get(member_id, (today, 0.0))
+            self._spent[member_id] = (today, (spent if day == today else 0.0) + usd)
 
     def _receipt(self, run_id: str, x: Any, strategy: str, is_canary: bool, attempts: list[Attempt],
                  answered: Attempt | None, shadows: list[dict[str, Any]], noise: dict[str, Any] | None,
