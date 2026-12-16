@@ -24,13 +24,14 @@ chipsocket report /tmp/claims-receipts.jsonl
 - Analytics & learning: `summarize`, `score`, `band`, `by_band`, `cuts`
 - Gateways: `chipsocket.somm.SommGateway`, `chipsocket.typesafe`
 
-## Core CLI Commands (always emits JSON; exit 0/1/2)
+## Core CLI Commands (always emits JSON; exit 0/1/2; all accept `--socket ID`)
 
 - `chipsocket --version` — print installed version
-- `chipsocket report <receipts>` — live placement measures per socket
-- `chipsocket score <receipts> --truth F --key P [--positive J]` — score every member vs labelled truth
-- `chipsocket band <receipts> --truth F --key P --member M` — truth by score bucket where `M` abstained
-- `chipsocket cuts <receipts> --truth F --key P --scorer M` — learn cut points meeting precision bar
+- `chipsocket report <receipts> [--socket ID]` — live placement measures per socket
+- `chipsocket score <receipts> --truth F --key P [--positive J] [--socket ID]` — score every member vs labelled truth
+- `chipsocket band <receipts> --truth F --key P --member M [--width W] [--socket ID]` — truth by score bucket where `M` abstained
+- `chipsocket by-band <receipts> --truth F --key P --scorer M [--width W] [--const NAME=JSON ...] [--socket ID]` — member accuracy by score bucket, with optional constant baselines
+- `chipsocket cuts <receipts> --truth F --key P --scorer M [--socket ID]` — learn cut points meeting precision bar
 
 ## Docs & Examples
 

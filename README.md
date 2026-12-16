@@ -168,15 +168,19 @@ Any `gateway(request) -> GatewayResult | dict` works.
 ## CLI
 
 ```
-chipsocket report <receipts>                                   live measures per socket
-chipsocket score  <receipts> --truth F --key P [--positive J]  every member vs. a labelled truth
-chipsocket band   <receipts> --truth F --key P --member M      truth by score where M abstained
-chipsocket cuts   <receipts> --truth F --key P --scorer M      the learned cut points
+chipsocket report  <receipts>                                   live measures per socket
+chipsocket score   <receipts> --truth F --key P [--positive J]  every member vs. a labelled truth
+chipsocket band    <receipts> --truth F --key P --member M      truth by score where M abstained
+chipsocket by-band <receipts> --truth F --key P --scorer M      member accuracy by score bucket
+chipsocket cuts    <receipts> --truth F --key P --scorer M      the learned cut points
 ```
 
-`<receipts>` is a `.jsonl`, a `.jsonl.gz`, a directory, or a glob. `--truth`
-is a JSON object `{key: value}` or JSONL `{"key": …, "truth": …}` lines.
-`--key` is a dotted path into the receipt. Output is JSON; exit 0/1/2.
+`<receipts>` is a `.jsonl`, a `.jsonl.gz`, a directory, or a glob. Pass
+`--socket ID` to any command to filter a multi-socket stream to one socket;
+`by-band` accepts repeatable `--const NAME=JSON` baselines. `--truth` is a JSON
+object `{key: value}`, a JSON list of `{"key": …, "truth": …}` rows, or JSONL
+`{"key": …, "truth": …}` lines. `--key` is a dotted path into the receipt.
+Output is JSON; exit 0/1/2.
 
 ## Layout
 

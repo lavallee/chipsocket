@@ -11,10 +11,12 @@ at a sample with a budget and a noise re-run. Swap `canned` for
 
 from __future__ import annotations
 
+import json
 import random
 import re
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 from chipsocket import Abstain, GatewayResult, contract, model, summarize
 from chipsocket.report import load_receipts
@@ -99,7 +101,9 @@ CLAIMS = [
     "The Washington Post launched Haystacker to search video archives.",
 ]
 
-if __name__ == "__main__":
+def main() -> None:
+    for path in (RECEIPTS, HARVEST):
+        Path(path).unlink(missing_ok=True)
     for c in CLAIMS * 5:
         try:
             v = admissible(c)
@@ -108,6 +112,8 @@ if __name__ == "__main__":
             continue
         print(f"{v.verdict:13} {v.reason:45} | {c[:50]}")
     print()
-    import json
-
     print(json.dumps(summarize(load_receipts(RECEIPTS)), indent=2)[:2500])
+
+
+if __name__ == "__main__":
+    main()
