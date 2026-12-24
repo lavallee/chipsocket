@@ -226,6 +226,14 @@ at ~18,000 receipts a day on a local 7B model, and a phase-0 claim
 admissibility pilot. The receipt schema is `chip.socket-receipt/v0alpha1` and
 will change.
 
+## Credits
+
+Two mechanisms of the socket come from tools that compared old code with new in production. The noise floor, running the
+answering member a second time to see how often it disagrees with itself, follows
+[Diffy](https://github.com/opendiffy/diffy), first built at Twitter. The `clean` hook, which declares what a receipt may hold before it
+is written, follows GitHub's [Scientist](https://github.com/github/scientist) (MIT). The ideas are theirs; the code here is
+its own.
+
 ## License
 
 MIT.
