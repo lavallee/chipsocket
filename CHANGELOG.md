@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Documentation
+- README has a Credits section naming the projects whose ideas chipsocket uses, and what came from each.
+
 ## [0.3.0] - 2026-12-16
 
 ### Added
